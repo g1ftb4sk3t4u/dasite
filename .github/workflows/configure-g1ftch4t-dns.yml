@@ -1,0 +1,67 @@
+name: Configure G1ftCh4t production DNS
+on:
+  push:
+    branches: [codex/g1ftch4t-domain]
+    paths: [.github/workflows/configure-g1ftch4t-dns.yml]
+permissions: {}
+jobs:
+  configure-dns:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Publish only the G1ftCh4t hostname
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+          
+          token = os.environ.get("CLOUDFLARE_API_TOKEN")
+          if not token:
+              raise SystemExit("Cloudflare API token is unavailable in GitHub Actions.")
+          
+          def request(path, record=None):
+              headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
+              body = None if record is None else json.dumps(record).encode()
+              req = urllib.request.Request("https://api.cloudflare.com/client/v4" + path, data=body, headers=headers)
+              try:
+                  with urllib.request.urlopen(req, timeout=25) as response:
+                      data = json.load(response)
+              except urllib.error.HTTPError as error:
+                  details = json.load(error)
+                  codes = ", ".join(str(item.get("code", "")) for item in details.get("errors", []))
+                  raise SystemExit(f"Cloudflare refused {req.method} with HTTP {error.code} (codes: {codes}).") from None
+              if not data.get("success"):
+                  raise SystemExit("Cloudflare returned an unsuccessful response.")
+              return data["result"]
+          
+          zone = request("/zones?" + urllib.parse.urlencode({"name": "g1ftb0x.com", "status": "active"}))
+          if len(zone) != 1 or zone[0]["name"] != "g1ftb0x.com":
+              raise SystemExit("The token cannot access the active g1ftb0x.com zone.")
+          path = "/zones/" + zone[0]["id"] + "/dns_records"
+          wanted = json.loads("[{\"type\":\"CNAME\",\"name\":\"chat.g1ftb0x.com\",\"content\":\"custom-domains.chatgpt.site\",\"proxied\":false,\"ttl\":300},{\"type\":\"TXT\",\"name\":\"_openai-site-verification.chat.g1ftb0x.com\",\"content\":\"openai-site-verification=XGE07UMxUOS6fuVUi471hNZL94uLhzOYgzLqK7rTD4k\",\"ttl\":300},{\"type\":\"TXT\",\"name\":\"_cf-custom-hostname.chat.g1ftb0x.com\",\"content\":\"944f7897-192f-4f5a-8b1e-62c1e792233c\",\"ttl\":300}]")
+          missing = []
+          for record in wanted:
+              current = request(path + "?" + urllib.parse.urlencode({"name": record["name"]}))
+              def matches(item):
+                  content = item["content"]
+                  if record["type"] == "TXT":
+                      content = content.strip('"')
+                  else:
+                      content = content.rstrip(".").lower()
+                  return item["type"] == record["type"] and content == record["content"] and not item.get("proxied", False)
+              if any(matches(item) for item in current):
+                  print("Already configured:", record["type"], record["name"])
+              elif current:
+                  raise SystemExit("Found an existing DNS record at " + record["name"] + ". No records were changed.")
+              else:
+                  missing.append(record)
+          for record in missing:
+              request(path, record)
+              print("Created:", record["type"], record["name"])
+          PY

@@ -65,17 +65,30 @@ async function limitedFeedText(response) {
   }
 }
 
+function excerpt(value) {
+  const plain = content(value)
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&(?:nbsp|#160);/gi, ' ')
+    .replace(/\s+/g, ' ').trim();
+  return plain.length > 280 ? plain.slice(0, 277).replace(/\s+\S*$/, '') + '…' : plain;
+}
+
 function parseFeed(xml, base) {
   if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error('Unexpected feed document type');
   const data = parser.parse(xml);
   const feed = data.rss?.channel ?? data.feed ?? data.RDF;
   if (!feed) throw new Error('Source did not return RSS or Atom');
-  return list(feed.item ?? feed.entry).slice(0, 8).flatMap(entry => {
+  return list(feed.item ?? feed.entry).flatMap(entry => {
     const alternate = list(entry.link).find(link => typeof link === 'string' || !link?.['@_rel'] || link['@_rel'] === 'alternate');
     const url = publicLink(alternate?.['@_href'] ?? content(alternate), base);
     const title = content(entry.title).slice(0, 350);
-    return title && url ? [{ title, url, published_at: isoDate(content(entry.published ?? entry.pubDate ?? entry.updated ?? entry.date)) }] : [];
-  });
+    return title && url ? [{
+      title, url,
+      published_at: isoDate(content(entry.published ?? entry.pubDate ?? entry.updated ?? entry.date)),
+      description: excerpt(entry.summary) || excerpt(entry.description) || excerpt(entry.encoded) || excerpt(entry.content),
+    }] : [];
+  }).sort((a, b) => (Date.parse(b.published_at) || 0) - (Date.parse(a.published_at) || 0)).slice(0, 8);
 }
 
 async function publisherHeadlines(id, feed, signal) {
@@ -83,13 +96,14 @@ async function publisherHeadlines(id, feed, signal) {
     const value = await json('https://hn.algolia.com/api/v1/search_by_date?query=cybersecurity&tags=story&hitsPerPage=8', { signal });
     return value.hits.filter(item => item.title && /^[0-9]+$/.test(item.objectID)).map(item => ({
       title: item.title, url: `https://news.ycombinator.com/item?id=${item.objectID}`, published_at: item.created_at,
+      description: excerpt(item.story_text),
     }));
   }
   if (id === 'ghsa') {
     const value = await json('https://api.github.com/advisories?type=reviewed&per_page=8&sort=published&direction=desc', { signal });
     return value.flatMap(item => {
       const url = publicLink(item.html_url);
-      return item.summary && url ? [{ title: item.summary, url, published_at: item.published_at }] : [];
+      return item.summary && url ? [{ title: item.summary, url, published_at: item.published_at, description: excerpt(item.description) }] : [];
     });
   }
   const response = await upstream(feed, { signal, follow: true });
@@ -189,6 +203,7 @@ function apiJson(data, status = 200) {
 async function cached(ctx, endpoint, cve, freshSeconds, load) {
   // Use one canonical key per endpoint and CVE so arbitrary query strings cannot bypass the cache.
   const key = new URL(`https://g1ftb0x.com/intel3000/api/cyberdash/${endpoint}`);
+  if (endpoint === 'wire') key.searchParams.set('schema', '2');
   if (cve) {
     key.searchParams.set('cve', cve);
     key.searchParams.set('schema', '2');
@@ -215,7 +230,7 @@ export function handleCyberdash(request, env, ctx) {
   const endpoint = url.pathname.split('/').at(-1);
   if (request.method !== 'GET') return apiJson({ detail: 'Method not allowed' }, 405);
   if (endpoint === 'kev') return cached(ctx, endpoint, '', 900, getKev);
-  if (endpoint === 'wire') return cached(ctx, endpoint, '', 600, getWire);
+  if (endpoint === 'wire') return cached(ctx, endpoint, '', 585, getWire);
   if (endpoint === 'lookup') {
     const cve = (url.searchParams.get('cve') || '').toUpperCase();
     if (!CVE.test(cve)) return apiJson({ detail: 'Enter a valid CVE ID' }, 422);

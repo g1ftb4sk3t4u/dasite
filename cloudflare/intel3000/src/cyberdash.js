@@ -86,12 +86,83 @@ function parseFeed(xml, base) {
     return title && url ? [{
       title, url,
       published_at: isoDate(content(entry.published ?? entry.pubDate ?? entry.updated ?? entry.date)),
+      updated_at: isoDate(content(entry.updated)),
       description: excerpt(entry.summary) || excerpt(entry.description) || excerpt(entry.encoded) || excerpt(entry.content),
     }] : [];
   }).sort((a, b) => (Date.parse(b.published_at) || 0) - (Date.parse(a.published_at) || 0)).slice(0, 8);
 }
 
-async function publisherHeadlines(id, feed, signal) {
+async function vendorPage(id, url, signal) {
+  const response = await upstream(url, { signal, follow: true });
+  const html = await limitedFeedText(response);
+  if (id === 'mikrotikpsirt') {
+    const records = [...html.matchAll(/<a\s+href="(\/supportsec\/[^"\s]+)"[^>]*>[\s\S]*?<span[^>]*>([^<]+)<\/span>\s*<span[^>]*>([^<]+)<\/span>[\s\S]*?<p[^>]*>([\s\S]*?)<\/p>/gi)];
+    if (!records.length) throw new Error('MikroTik advisory list is unavailable');
+    return records.slice(0, 10).map(([, href, title, published, summary]) => ({
+      title: 'MikroTik · ' + excerpt(title), url: publicLink(href, url),
+      description: excerpt(summary), published_at: isoDate(published),
+    }));
+  }
+  const records = [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].flatMap(([, row]) => {
+    const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(match => match[1]);
+    const id = cells[0]?.match(/CVE-\d{4}-\d{4,19}/i)?.[0]?.toUpperCase();
+    const published = cells[2] && excerpt(cells[2]).match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+    if (!id || !published) return [];
+    const [, day, month, year] = published;
+    return [{
+      title: `${id} · ${excerpt(cells[1])}`,
+      url: publicLink(cells[0].match(/href="([^"]+)"/i)?.[1], url) || url,
+      published_at: isoDate(`${year}-${month}-${day}`),
+    }];
+  });
+  if (!records.length) throw new Error('Nokia advisory list is unavailable');
+  return records.sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at)).slice(0, 10);
+}
+
+function cveAdvisory(record) {
+  const authority = record?.containers?.cna;
+  if (!authority) return null;
+  const affected = list(authority.affected).flatMap(product => {
+    const name = [product.vendor, product.product].filter(value => value && !['n/a', 'unknown'].includes(value.toLowerCase())).join(' ');
+    return list(product.versions).flatMap(version => {
+      if (version.status !== 'affected') return [];
+      const start = version.version && version.version !== '0' ? version.version : '';
+      const end = version.lessThan ? 'before ' + version.lessThan : version.lessThanOrEqual ? 'through ' + version.lessThanOrEqual : '';
+      const changes = list(version.changes).map(point => `${point.atLeast}: ${point.status}`).join(', ');
+      const range = [start && end ? 'from ' + start : start, end, changes ? 'status changes: ' + changes : ''].filter(Boolean).join(' · ');
+      return range && name ? [{product: name.slice(0, 150), range: range.slice(0, 220)}] : [];
+    });
+  }).slice(0, 20);
+  const actions = list(authority.solutions).filter(item => /^en/i.test(item.lang || 'en')).map(item => excerpt(item.value)).filter(Boolean).slice(0, 3);
+  const reference = list(authority.references).find(item => list(item.tags).some(tag => ['vendor-advisory', 'patch'].includes(tag)));
+  return {
+    authority: authority.providerMetadata?.shortName,
+    updated_at: record.cveMetadata?.dateUpdated,
+    affected, actions,
+    url: publicLink(reference?.url) || `https://www.cve.org/CVERecord?id=${record.cveMetadata?.cveId}`,
+  };
+}
+
+const vendorPages = new Set(['mikrotikpsirt', 'nokiapsirt']);
+const registryProducts = {
+  ciscocve: ['cisco', 'ios_xe', 'Cisco IOS XE'],
+  nokiacve: ['nokia', 'sr_linux', 'Nokia SR Linux'],
+};
+
+async function registryHeadlines(id, signal) {
+  const [vendor, product, label] = registryProducts[id];
+  const result = await json(`https://vulnerability.circl.lu/api/vulnerability/search/${vendor}/${product}?per_page=8`, { signal });
+  if (!result.results) throw new Error('Vendor CVE registry is unavailable');
+  const rows = result.results.nvd || result.results.fkie_nvd || [];
+  return rows.flatMap(([, record]) => CVE.test(record.id) ? [{
+    title: `${label} · ${record.id}`, url: `https://nvd.nist.gov/vuln/detail/${record.id}`,
+    published_at: isoDate(record.published), updated_at: isoDate(record.lastModified),
+  }] : []);
+}
+
+async function publisherHeadlines(id, feed, signal, url) {
+  if (vendorPages.has(id)) return vendorPage(id, url, signal);
+  if (Object.hasOwn(registryProducts, id)) return registryHeadlines(id, signal);
   if (id === 'hn') {
     const value = await json('https://hn.algolia.com/api/v1/search_by_date?query=cybersecurity&tags=story&hitsPerPage=8', { signal });
     return value.hits.filter(item => item.title && /^[0-9]+$/.test(item.objectID)).map(item => ({
@@ -103,7 +174,7 @@ async function publisherHeadlines(id, feed, signal) {
     const value = await json('https://api.github.com/advisories?type=reviewed&per_page=8&sort=published&direction=desc', { signal });
     return value.flatMap(item => {
       const url = publicLink(item.html_url);
-      return item.summary && url ? [{ title: item.summary, url, published_at: item.published_at, description: excerpt(item.description) }] : [];
+      return item.summary && url ? [{ title: item.summary, url, published_at: item.published_at, updated_at: item.updated_at, description: excerpt(item.description) }] : [];
     });
   }
   const response = await upstream(feed, { signal, follow: true });
@@ -121,13 +192,13 @@ async function getWire(previous) {
       const offset = index++;
       const [id, group, name, coverage, url, feed] = sources[offset];
       const info = { id, group, name, coverage, url };
-      if (!feed && id !== 'hn' && id !== 'ghsa') {
+      if (!feed && id !== 'hn' && id !== 'ghsa' && !vendorPages.has(id) && !Object.hasOwn(registryProducts, id)) {
         results[offset] = { ...info, status: id === 'kev' ? 'catalog' : 'link', headlines: [] };
         continue;
       }
       try {
         if (signal.aborted) throw new Error('Feed check timed out');
-        const headlines = await publisherHeadlines(id, feed, signal);
+        const headlines = await publisherHeadlines(id, feed, signal, url);
         results[offset] = { ...info, status: 'feed', headlines, fetched_at: new Date().toISOString() };
       } catch {
         const cached = oldSources.get(id);
@@ -176,6 +247,7 @@ async function getLookup(cve) {
   }
   return {
     cve,
+    advisory: cveAdvisory(published.value),
     cvss: data ? {
       version: data.version, score: data.baseScore,
       severity: data.baseSeverity ?? metric?.baseSeverity, source,
@@ -203,10 +275,10 @@ function apiJson(data, status = 200) {
 async function cached(ctx, endpoint, cve, freshSeconds, load) {
   // Use one canonical key per endpoint and CVE so arbitrary query strings cannot bypass the cache.
   const key = new URL(`https://g1ftb0x.com/intel3000/api/cyberdash/${endpoint}`);
-  if (endpoint === 'wire') key.searchParams.set('schema', '2');
+  if (endpoint === 'wire') key.searchParams.set('schema', '4');
   if (cve) {
     key.searchParams.set('cve', cve);
-    key.searchParams.set('schema', '2');
+    key.searchParams.set('schema', '4');
   }
   const cache = globalThis.caches?.default;
   const previous = await cache?.match(key.href).then(response => response?.json()).catch(() => null);

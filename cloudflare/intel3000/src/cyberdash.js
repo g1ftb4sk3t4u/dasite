@@ -1,0 +1,209 @@
+import { XMLParser } from 'fast-xml-parser';
+import sources from './cyberdash-sources.json' with { type: 'json' };
+
+const CVE = /^CVE-[0-9]{4}-[0-9]{4,19}$/;
+const parser = new XMLParser({
+  ignoreAttributes: false,
+  removeNSPrefix: true,
+  parseTagValue: false,
+  processEntities: { enabled: true, maxEntitySize: 1_000, maxTotalExpansions: 2_000 },
+});
+const { isArray } = Array;
+const list = value => value == null ? [] : isArray(value) ? value : [value];
+const content = value => typeof value === 'string' ? value.trim() : typeof value?.['#text'] === 'string' ? value['#text'].trim() : '';
+const isoDate = value => Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
+const userAgent = 'IntelTerminal3000/1.0 (public security headlines and advisories)';
+
+function publicLink(value, base) {
+  if (!value) return null;
+  try {
+    const url = new URL(value, base);
+    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+async function upstream(url, { signal = AbortSignal.timeout(7_000), headers = {}, follow = false } = {}) {
+  const response = await fetch(url, { signal, redirect: follow ? 'follow' : 'manual', headers: { 'User-Agent': userAgent, ...headers } });
+  if (!response.ok) throw new Error(`Upstream returned HTTP ${response.status}`);
+  return response;
+}
+
+async function json(url, options) {
+  return (await upstream(url, options)).json();
+}
+
+async function getKev() {
+  const value = await json('https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json');
+  const fields = [
+    'cveID', 'vendorProject', 'product', 'vulnerabilityName', 'dateAdded', 'dueDate',
+    'requiredAction', 'knownRansomwareCampaignUse', 'cwes',
+  ];
+  const records = value.vulnerabilities
+    .filter(entry => CVE.test(entry.cveID) && isoDate(entry.dateAdded))
+    .map(entry => Object.fromEntries(fields.filter(field => field in entry).map(field => [field, entry[field]])));
+  if (!records.length) throw new Error('CISA catalog is empty');
+  return { records, published_at: value.dateReleased, fetched_at: new Date().toISOString() };
+}
+
+async function limitedFeedText(response) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let length = 0;
+  let xml = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return xml + decoder.decode();
+      length += value.byteLength;
+      if (length > 2_000_000) throw new Error('Feed exceeds size limit');
+      xml += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
+function parseFeed(xml, base) {
+  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error('Unexpected feed document type');
+  const data = parser.parse(xml);
+  const feed = data.rss?.channel ?? data.feed ?? data.RDF;
+  if (!feed) throw new Error('Source did not return RSS or Atom');
+  return list(feed.item ?? feed.entry).slice(0, 8).flatMap(entry => {
+    const alternate = list(entry.link).find(link => typeof link === 'string' || !link?.['@_rel'] || link['@_rel'] === 'alternate');
+    const url = publicLink(alternate?.['@_href'] ?? content(alternate), base);
+    const title = content(entry.title).slice(0, 350);
+    return title && url ? [{ title, url, published_at: isoDate(content(entry.published ?? entry.pubDate ?? entry.updated ?? entry.date)) }] : [];
+  });
+}
+
+async function publisherHeadlines(id, feed, signal) {
+  if (id === 'hn') {
+    const value = await json('https://hn.algolia.com/api/v1/search_by_date?query=cybersecurity&tags=story&hitsPerPage=8', { signal });
+    return value.hits.filter(item => item.title && /^[0-9]+$/.test(item.objectID)).map(item => ({
+      title: item.title, url: `https://news.ycombinator.com/item?id=${item.objectID}`, published_at: item.created_at,
+    }));
+  }
+  if (id === 'ghsa') {
+    const value = await json('https://api.github.com/advisories?type=reviewed&per_page=8&sort=published&direction=desc', { signal });
+    return value.flatMap(item => {
+      const url = publicLink(item.html_url);
+      return item.summary && url ? [{ title: item.summary, url, published_at: item.published_at }] : [];
+    });
+  }
+  const response = await upstream(feed, { signal, follow: true });
+  return parseFeed(await limitedFeedText(response), response.url || feed);
+}
+
+async function getWire(previous) {
+  const signal = AbortSignal.timeout(12_000);
+  const oldSources = new Map((previous?.sources || []).map(source => [source.id, source]));
+  const results = new Array(sources.length);
+  let index = 0;
+  // Workers allow six open outbound connections. Reserve a slot for runtime overhead.
+  async function collect() {
+    while (index < sources.length) {
+      const offset = index++;
+      const [id, group, name, coverage, url, feed] = sources[offset];
+      const info = { id, group, name, coverage, url };
+      if (!feed && id !== 'hn' && id !== 'ghsa') {
+        results[offset] = { ...info, status: id === 'kev' ? 'catalog' : 'link', headlines: [] };
+        continue;
+      }
+      try {
+        if (signal.aborted) throw new Error('Feed check timed out');
+        const headlines = await publisherHeadlines(id, feed, signal);
+        results[offset] = { ...info, status: 'feed', headlines, fetched_at: new Date().toISOString() };
+      } catch {
+        const cached = oldSources.get(id);
+        const usable = cached?.headlines.length && Date.now() - Date.parse(cached.fetched_at) < 86_400_000;
+        results[offset] = usable
+          ? { ...cached, status: 'stale' }
+          : { ...info, status: 'unavailable', headlines: [] };
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: 5 }, collect));
+  return { sources: results, fetched_at: new Date().toISOString() };
+}
+
+async function getLookup(cve) {
+  const query = encodeURIComponent(cve);
+  const [nvd, epss] = await Promise.allSettled([
+    json(`https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=${query}`),
+    json(`https://api.first.org/data/v1/epss?cve=${query}`),
+  ]);
+  const nvdAvailable = isArray(nvd.value?.vulnerabilities);
+  const epssAvailable = isArray(epss.value?.data);
+  if (!nvdAvailable && !epssAvailable) throw new Error('Scoring sources unavailable');
+  const record = nvd.value?.vulnerabilities?.[0]?.cve;
+  const score = epss.value?.data?.[0];
+  const group = ['cvssMetricV40', 'cvssMetricV31', 'cvssMetricV30', 'cvssMetricV2']
+    .map(version => record?.metrics?.[version]).find(metrics => metrics?.length);
+  const metric = group?.find(value => value.source === 'nvd@nist.gov') ?? group?.[0];
+  const data = metric?.cvssData;
+  return {
+    cve,
+    cvss: data ? {
+      version: data.version, score: data.baseScore,
+      severity: data.baseSeverity ?? metric.baseSeverity, source: metric.source,
+    } : null,
+    nvd_available: nvdAvailable, nvd_found: Boolean(record),
+    epss_available: epssAvailable, epss: score ? { score: score.epss, date: score.date } : null,
+  };
+}
+
+async function getRadar(token) {
+  const value = await json('https://api.cloudflare.com/client/v4/radar/attacks/layer3/top/locations/target?dateRange=7d&limit=20', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!isArray(value.result?.top_0)) throw new Error('Radar response is incomplete');
+  return { configured: true, targets: value.result.top_0, meta: value.result.meta };
+}
+
+function apiJson(data, status = 200) {
+  return Response.json(data, {
+    status,
+    headers: { 'Cache-Control': status === 200 ? 'public, max-age=60' : 'no-store', 'X-Content-Type-Options': 'nosniff' },
+  });
+}
+
+async function cached(ctx, endpoint, cve, freshSeconds, load) {
+  // Use one canonical key per endpoint and CVE so arbitrary query strings cannot bypass the cache.
+  const key = new URL(`https://g1ftb0x.com/intel3000/api/cyberdash/${endpoint}`);
+  if (cve) key.searchParams.set('cve', cve);
+  const cache = globalThis.caches?.default;
+  const previous = await cache?.match(key.href).then(response => response?.json()).catch(() => null);
+  if (previous && Date.now() - previous.savedAt < freshSeconds * 1_000) return apiJson(previous.data);
+  try {
+    const data = await load(previous?.data);
+    if (cache) {
+      const response = Response.json({ savedAt: Date.now(), data }, {
+        headers: { 'Cache-Control': 'public, max-age=86400' },
+      });
+      ctx.waitUntil(cache.put(key.href, response).catch(() => {}));
+    }
+    return apiJson(data);
+  } catch {
+    return previous ? apiJson({ ...previous.data, stale: true }) : apiJson({ detail: 'Upstream data unavailable' }, 502);
+  }
+}
+
+export function handleCyberdash(request, env, ctx) {
+  const url = new URL(request.url);
+  const endpoint = url.pathname.split('/').at(-1);
+  if (request.method !== 'GET') return apiJson({ detail: 'Method not allowed' }, 405);
+  if (endpoint === 'kev') return cached(ctx, endpoint, '', 900, getKev);
+  if (endpoint === 'wire') return cached(ctx, endpoint, '', 600, getWire);
+  if (endpoint === 'lookup') {
+    const cve = (url.searchParams.get('cve') || '').toUpperCase();
+    if (!CVE.test(cve)) return apiJson({ detail: 'Enter a valid CVE ID' }, 422);
+    return cached(ctx, endpoint, cve, 900, () => getLookup(cve));
+  }
+  if (endpoint === 'radar') {
+    if (!env.CLOUDFLARE_RADAR_TOKEN) return apiJson({ configured: false });
+    return cached(ctx, endpoint, '', 900, () => getRadar(env.CLOUDFLARE_RADAR_TOKEN));
+  }
+  return apiJson({ detail: 'Not found' }, 404);
+}

@@ -29,7 +29,7 @@ jobs:
         with:
           node-version: 22
 
-      - name: Prepare frontend-only build
+      - name: Prepare Intel Terminal build
         run: |
           set -euo pipefail
           rm -rf cloudflare/intel3000/public
@@ -39,7 +39,14 @@ jobs:
           grep -qi "Intel Terminal 3000" cloudflare/intel3000/public/index.html
           test -s cloudflare/intel3000/public/app-base.js
           grep -q "window.API_BASE" cloudflare/intel3000/public/app-base.js
+          python3 cloudflare/intel3000/scripts/export-cyberdash-sources.py \
+            _intel3000_source/intel-terminal3000/backend/app/cyberdash.py \
+            cloudflare/intel3000/src/cyberdash-sources.json
           sha256sum cloudflare/intel3000/public/index.html | tee cloudflare/intel3000/source-sha256.txt
+
+      - name: Install Intel Terminal Worker dependencies
+        working-directory: cloudflare/intel3000
+        run: npm ci --ignore-scripts
 
       - name: Deploy permanent Intel3000 frontend Worker
         working-directory: cloudflare/intel3000
@@ -49,6 +56,17 @@ jobs:
         run: |
           set -o pipefail
           npx --yes wrangler@4 deploy 2>&1 | tee cloudflare-deploy.txt
+
+      - name: Verify production CYBERDASH
+        run: |
+          set -euo pipefail
+          stamp="release-${GITHUB_SHA}"
+          curl --fail --location --retry 4 --retry-all-errors --silent --show-error \
+            -o /tmp/intel-cyberdash.html -- "https://g1ftb0x.com/intel3000/cyberdash.html?check=$stamp"
+          grep -q 'CYBERDASH | Intel Terminal 3000' /tmp/intel-cyberdash.html
+          curl --fail --retry 4 --retry-all-errors --silent --show-error \
+            -o /tmp/intel-cyberdash-kev.json -- "https://g1ftb0x.com/intel3000/api/cyberdash/kev?check=$stamp"
+          python3 -c 'import json; assert json.load(open("/tmp/intel-cyberdash-kev.json"))["records"]'
 
       - name: Save deployment evidence
         if: always()

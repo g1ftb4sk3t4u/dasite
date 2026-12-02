@@ -130,24 +130,41 @@ async function getWire(previous) {
 
 async function getLookup(cve) {
   const query = encodeURIComponent(cve);
-  const [nvd, epss] = await Promise.allSettled([
+  const [, year, sequence] = cve.split('-');
+  const cveRecord = `https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/${year}/${sequence.slice(0, -3)}xxx/${cve}.json`;
+  const [nvd, epss, published] = await Promise.allSettled([
     json(`https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=${query}`),
     json(`https://api.first.org/data/v1/epss?cve=${query}`),
+    json(cveRecord),
   ]);
   const nvdAvailable = isArray(nvd.value?.vulnerabilities);
   const epssAvailable = isArray(epss.value?.data);
-  if (!nvdAvailable && !epssAvailable) throw new Error('Scoring sources unavailable');
+  const containers = published.value?.containers;
+  if (!nvdAvailable && !epssAvailable && !containers) throw new Error('Scoring sources unavailable');
   const record = nvd.value?.vulnerabilities?.[0]?.cve;
   const score = epss.value?.data?.[0];
   const group = ['cvssMetricV40', 'cvssMetricV31', 'cvssMetricV30', 'cvssMetricV2']
     .map(version => record?.metrics?.[version]).find(metrics => metrics?.length);
   const metric = group?.find(value => value.source === 'nvd@nist.gov') ?? group?.[0];
-  const data = metric?.cvssData;
+  let data = metric?.cvssData;
+  let source = metric?.source;
+  if (!data && containers) {
+    // Keep the published authority attached to its score. Prefer the issuing CNA,
+    // then an authorized data publisher, using the newest CVSS version available.
+    const authorities = [containers.cna, ...(containers.adp || [])].filter(Boolean);
+    for (const version of ['cvssV4_0', 'cvssV3_1', 'cvssV3_0', 'cvssV2_0']) {
+      const authority = authorities.find(item => item.metrics?.some(entry => Number.isFinite(entry[version]?.baseScore)));
+      if (!authority) continue;
+      data = authority.metrics.find(entry => Number.isFinite(entry[version]?.baseScore))[version];
+      source = authority.providerMetadata?.shortName || 'CVE Program';
+      break;
+    }
+  }
   return {
     cve,
     cvss: data ? {
       version: data.version, score: data.baseScore,
-      severity: data.baseSeverity ?? metric.baseSeverity, source: metric.source,
+      severity: data.baseSeverity ?? metric?.baseSeverity, source,
     } : null,
     nvd_available: nvdAvailable, nvd_found: Boolean(record),
     epss_available: epssAvailable, epss: score ? { score: score.epss, date: score.date } : null,
@@ -172,7 +189,10 @@ function apiJson(data, status = 200) {
 async function cached(ctx, endpoint, cve, freshSeconds, load) {
   // Use one canonical key per endpoint and CVE so arbitrary query strings cannot bypass the cache.
   const key = new URL(`https://g1ftb0x.com/intel3000/api/cyberdash/${endpoint}`);
-  if (cve) key.searchParams.set('cve', cve);
+  if (cve) {
+    key.searchParams.set('cve', cve);
+    key.searchParams.set('schema', '2');
+  }
   const cache = globalThis.caches?.default;
   const previous = await cache?.match(key.href).then(response => response?.json()).catch(() => null);
   if (previous && Date.now() - previous.savedAt < freshSeconds * 1_000) return apiJson(previous.data);

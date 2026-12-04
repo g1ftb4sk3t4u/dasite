@@ -10,6 +10,8 @@ Set `FUSION_READ_TOKEN` and `FUSION_EDITOR_TOKEN` under the Worker’s productio
 
 Use the editor token in the dashboard. Use the reader token with `Authorization: Bearer <token>` at `https://g1ftb0x.com/intel3000/api/fusion/v1/` for Tessera. The frontend uses the same routes and response format as the Intel Terminal integration. Configure each assistant separately.
 
+For monitoring in Tessera's cloud browser, open INTEL FUSION there, take control for sign-in, and enter the reader token with **Remember read-only sign-in on this browser for 14 days** selected. Return control after the dashboard loads. The session cookie grants read-only access and expires after 14 days. The Lock button clears it from the current browser. Rotating the reader token invalidates remembered sessions.
+
 ## Release and rollback
 
 - The deploy workflow records the active Worker version before updating it. The GitHub backup branch `backup/intel3000-before-fusion-2026-12-04` preserves the previous Worker configuration and workflow.

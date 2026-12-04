@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: g1ftb4sk3t4u/intel-terminal3000
-          ref: a4a173c31da49b9dcdc4f68e3d72f8942a51afe0
+          ref: be46825f775bd8b121dddb5d427f9f888b2ab7c3
           path: _intel3000_source
 
       - name: Setup Node
@@ -94,11 +94,16 @@ jobs:
           curl --fail --location --retry 4 --retry-all-errors --silent --show-error \
             "$intel/intel-fusion.html?check=$stamp" > /tmp/intel-fusion.html
           grep -q 'INTEL FUSION | Intel Terminal 3000' /tmp/intel-fusion.html
+          grep -q 'Remember read-only sign-in on this browser' /tmp/intel-fusion.html
           curl --fail --silent --show-error "$intel/?check=$stamp" > /tmp/intel-home.html
           grep -q 'value="intel-fusion"' /tmp/intel-home.html
           access=$(curl --silent --show-error --output /tmp/fusion-denied.json --write-out '%{http_code}' \
             "$intel/api/fusion/v1/dashboards?check=$stamp")
           test "$access" = 401
+          session=$(curl --silent --show-error --output /tmp/fusion-session.json --write-out '%{http_code}' \
+            --header "Authorization: Bearer $FUSION_SMOKE_TOKEN" --header 'X-Fusion-Session: 1' \
+            --request POST "$intel/api/fusion/v1/session")
+          test "$session" = 403
           curl --fail --silent --show-error --header "Authorization: Bearer $FUSION_SMOKE_TOKEN" \
             "$intel/api/fusion/v1/dashboards?check=$stamp" > /tmp/fusion-dashboards.json
           python3 -c 'import json; d=json.load(open("/tmp/fusion-dashboards.json")); assert len(d["dashboards"]) >= 13 and d["can_edit"] is False'

@@ -6,6 +6,8 @@ import { parseFeed, limitedFeedText, publisherHeadlines } from './cyberdash.js';
 import { reportPdf } from './fusion-pdf.js';
 
 const prefix = '/api/fusion/v1/';
+const readerCookie = '__Secure-fusion_reader';
+const readerSessionSeconds = 14 * 86400;
 const windows = {'10m': 600, '1h': 3600, '6h': 21600, '24h': 86400, '7d': 604800};
 const severity = {any: 0, unknown: 0, low: 1, moderate: 2, medium: 2, high: 3, critical: 4};
 const {PRESETS, WIDGETS, ADDITIONAL, CHAT_ALIASES, ORIGINS, COUNTRIES} = catalog;
@@ -39,24 +41,59 @@ async function digest(text) {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(text)))].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 
-async function role(request, env) {
+async function bearerRole(request, env) {
   const token = request.headers.get('Authorization')?.match(/^Bearer ([\x21-\x7e]{24,256})$/)?.[1];
   if (!token) return '';
   const tokenHash = await digest(token);
   const matches = expected => expected?.length === 64 && [...tokenHash].reduce((diff, ch, i) => diff | (ch.charCodeAt(0) ^ expected.charCodeAt(i)), 0) === 0;
   if (env.FUSION_EDITOR_TOKEN && matches(await digest(env.FUSION_EDITOR_TOKEN))) return 'editor';
   if (env.FUSION_READ_TOKEN && matches(await digest(env.FUSION_READ_TOKEN))) return 'reader';
-  if (Date.now() < Number(env.FUSION_SMOKE_EXPIRES) && matches(env.FUSION_SMOKE_SHA256)) return 'reader';
+  if (Date.now() < Number(env.FUSION_SMOKE_EXPIRES) && matches(env.FUSION_SMOKE_SHA256)) return 'smoke';
   return '';
 }
 
+function readerSessionKey(secret) {
+  return crypto.subtle.importKey('raw', encoder.encode(secret), {name: 'HMAC', hash: 'SHA-256'}, false, ['sign', 'verify']);
+}
+
+const sessionMessage = expiry => encoder.encode('intel-fusion-reader-session:' + expiry);
+
+function sessionResponse(value, maxAge) {
+  const cookie = `${readerCookie}=${value}; Path=/intel3000/api/fusion/v1/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Strict`;
+  return new Response(null, {status: 204, headers: {...headers, 'Set-Cookie': cookie}});
+}
+
+async function readerSession(request, env) {
+  if (request.headers.get('X-Fusion-Session') !== '1') return error('Browser session request required', 403);
+  if (request.method === 'DELETE') return sessionResponse('', 0);
+  if (request.method !== 'POST') return error('Method not allowed', 405);
+  if (await bearerRole(request, env) !== 'reader') return error('Use the Fusion read-only token to remember this browser', 403);
+  const expiry = String(Math.floor(Date.now() / 1000) + readerSessionSeconds);
+  const signed = await crypto.subtle.sign('HMAC', await readerSessionKey(env.FUSION_READ_TOKEN), sessionMessage(expiry));
+  const signature = Array.from(new Uint8Array(signed), byte => byte.toString(16).padStart(2, '0')).join('');
+  return sessionResponse(expiry + '.' + signature, readerSessionSeconds);
+}
+
+async function hasReaderSession(request, env) {
+  if (!env.FUSION_READ_TOKEN) return false;
+  const cookie = request.headers.get('Cookie')?.split(';').find(item => item.trimStart().startsWith(readerCookie + '='));
+  const match = cookie?.trim().slice(readerCookie.length + 1).match(/^(\d{10,12})\.([0-9a-f]{64})$/);
+  if (!match || Number(match[1]) <= Math.floor(Date.now() / 1000)) return false;
+  const signature = Uint8Array.from(match[2].match(/../g), pair => parseInt(pair, 16));
+  return crypto.subtle.verify('HMAC', await readerSessionKey(env.FUSION_READ_TOKEN), signature, sessionMessage(match[1]));
+}
+
 export async function handleFusion(request, env) {
-  const access = await role(request, env);
+  if (new URL(request.url).pathname === prefix + 'session') return readerSession(request, env);
+  const authorization = request.headers.has('Authorization');
+  let access = await bearerRole(request, env);
+  if (!authorization && await hasReaderSession(request, env)) access = 'reader';
   if (!access) return error('INTEL FUSION access required', request.headers.has('Authorization') ? 403 : 401);
   if (request.method !== 'GET' && access !== 'editor') return error('Editor access required', 403);
   const authorizedHeaders = new Headers(request.headers);
   authorizedHeaders.delete('Authorization');
-  authorizedHeaders.set('X-Internal-Fusion-Role', access);
+  authorizedHeaders.delete('Cookie');
+  authorizedHeaders.set('X-Internal-Fusion-Role', access === 'smoke' ? 'reader' : access);
   return env.FUSION_STORE.getByName('intel-fusion').fetch(new Request(request, {headers: authorizedHeaders}));
 }
 

@@ -47,7 +47,7 @@ async function getKev() {
   return { records, published_at: value.dateReleased, fetched_at: new Date().toISOString() };
 }
 
-async function limitedFeedText(response) {
+export async function limitedFeedText(response, maxBytes = 2_000_000) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let length = 0;
@@ -57,7 +57,7 @@ async function limitedFeedText(response) {
       const { done, value } = await reader.read();
       if (done) return xml + decoder.decode();
       length += value.byteLength;
-      if (length > 2_000_000) throw new Error('Feed exceeds size limit');
+      if (length > maxBytes) throw new Error('Feed exceeds size limit');
       xml += decoder.decode(value, { stream: true });
     }
   } finally {
@@ -74,7 +74,7 @@ function excerpt(value) {
   return plain.length > 280 ? plain.slice(0, 277).replace(/\s+\S*$/, '') + '…' : plain;
 }
 
-function parseFeed(xml, base) {
+export function parseFeed(xml, base, limit = 8) {
   if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error('Unexpected feed document type');
   const data = parser.parse(xml);
   const feed = data.rss?.channel ?? data.feed ?? data.RDF;
@@ -89,7 +89,7 @@ function parseFeed(xml, base) {
       updated_at: isoDate(content(entry.updated)),
       description: excerpt(entry.summary) || excerpt(entry.description) || excerpt(entry.encoded) || excerpt(entry.content),
     }] : [];
-  }).sort((a, b) => (Date.parse(b.published_at) || 0) - (Date.parse(a.published_at) || 0)).slice(0, 8);
+  }).sort((a, b) => (Date.parse(b.published_at) || 0) - (Date.parse(a.published_at) || 0)).slice(0, limit);
 }
 
 async function vendorPage(id, url, signal) {
@@ -160,7 +160,7 @@ async function registryHeadlines(id, signal) {
   }] : []);
 }
 
-async function publisherHeadlines(id, feed, signal, url) {
+export async function publisherHeadlines(id, feed, signal, url) {
   if (vendorPages.has(id)) return vendorPage(id, url, signal);
   if (Object.hasOwn(registryProducts, id)) return registryHeadlines(id, signal);
   if (id === 'hn') {

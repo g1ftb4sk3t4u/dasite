@@ -7,6 +7,30 @@
     "directory": "./public",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/cyberdash/*"]
+    "run_worker_first": [
+      "/api/cyberdash/*",
+      "/api/fusion/v1/*"
+    ]
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "FUSION_STORE",
+        "class_name": "FusionStore"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "intel-fusion-v1",
+      "new_sqlite_classes": [
+        "FusionStore"
+      ]
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "*/10 * * * *"
+    ]
   }
 }

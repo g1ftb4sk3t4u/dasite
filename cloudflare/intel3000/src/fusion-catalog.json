@@ -1,0 +1,416 @@
+{
+  "PRESETS": [
+    [
+      "overview",
+      "INTEL FUSION Overview",
+      []
+    ],
+    [
+      "routers",
+      "Router Watch",
+      [
+        "router",
+        "routeros",
+        "junos",
+        "ios xe",
+        "sr os",
+        "fortios",
+        "vyos"
+      ]
+    ],
+    [
+      "backhaul",
+      "Microwave and Wireless Backhaul Watch",
+      [
+        "microwave",
+        "backhaul",
+        "cambium",
+        "ubiquiti",
+        "airfiber",
+        "mimosa",
+        "siklu",
+        "ceragon",
+        "aviat",
+        "dragonwave",
+        "siae"
+      ]
+    ],
+    [
+      "windows",
+      "Windows Watch",
+      [
+        "windows",
+        "active directory",
+        "microsoft exchange",
+        "powershell",
+        "entra",
+        "msrc"
+      ]
+    ],
+    [
+      "linux",
+      "Linux Watch",
+      [
+        "linux",
+        "ubuntu",
+        "debian",
+        "red hat",
+        "kernel",
+        "systemd",
+        "openssh"
+      ]
+    ],
+    [
+      "isp",
+      "ISP Watch",
+      [
+        "isp",
+        "telecom",
+        "wisp",
+        "cisco",
+        "juniper",
+        "mikrotik",
+        "nokia",
+        "broadband",
+        "mpls",
+        "pppoe"
+      ]
+    ],
+    [
+      "bgp",
+      "BGP/RPKI/DNS Intelligence",
+      [
+        "bgp",
+        "rpki",
+        "dns",
+        "dnssec",
+        "route leak",
+        "as26077",
+        "routing snapshot"
+      ]
+    ],
+    [
+      "ot",
+      "OT/SCADA and Utilities",
+      [
+        "scada",
+        "plc",
+        "siemens",
+        "ics",
+        "industrial control",
+        "utilities",
+        "critical infrastructure"
+      ]
+    ],
+    [
+      "geopolitical",
+      "Geopolitical Cyber Warfare",
+      [
+        "espionage",
+        "nation-state",
+        "apt",
+        "state-sponsored",
+        "cyber warfare",
+        "sanctions",
+        "hacktivist"
+      ]
+    ],
+    [
+      "ransomware",
+      "Ransomware and Major Breaches",
+      [
+        "ransomware",
+        "data breach",
+        "data theft",
+        "extortion",
+        "leak site"
+      ]
+    ],
+    [
+      "supply-chain",
+      "Software Supply Chain",
+      [
+        "supply chain",
+        "dependency",
+        "package registry",
+        "npm",
+        "pypi",
+        "malicious package",
+        "sbom"
+      ]
+    ],
+    [
+      "ai",
+      "AI Security",
+      [
+        "ai security",
+        "llm",
+        "prompt injection",
+        "model poisoning",
+        "ai agent",
+        "model extraction",
+        "mcp server"
+      ]
+    ],
+    [
+      "as26077",
+      "AMG/Nextlink/AS26077",
+      [
+        "amg technology investment group",
+        "nextlink internet",
+        "as26077",
+        "nextlink"
+      ]
+    ]
+  ],
+  "WIDGETS": {
+    "ticker": "News ticker",
+    "alerts": "Emergency alerts",
+    "delta": "Intelligence deltas",
+    "vulnerabilities": "Vulnerability table",
+    "advisories": "Vendor advisories",
+    "trends": "Trend graph",
+    "map": "Country mentions",
+    "iocs": "Published IOCs",
+    "health": "Source health"
+  },
+  "CHAT_ALIASES": [
+    "bleep",
+    "cyberscoop",
+    "darkreading",
+    "fulldisclosure",
+    "ghlab",
+    "ghsa",
+    "google",
+    "kev",
+    "krebs",
+    "oss",
+    "portswigger",
+    "projectzero",
+    "record",
+    "securityweek",
+    "talos",
+    "thn",
+    "trailofbits",
+    "unit42",
+    "watchtowr",
+    "wiz",
+    "zdi"
+  ],
+  "ADDITIONAL": [
+    [
+      "chat-grey",
+      "Threat labs",
+      "GreyNoise \u00b7 G1ftCh4t",
+      "https://www.greynoise.io/blog",
+      "https://api.greynoise.io/v3/articles/rss"
+    ],
+    [
+      "chat-osv",
+      "Software security",
+      "OSV Blog \u00b7 G1ftCh4t",
+      "https://osv.dev/",
+      "https://osv.dev/blog/index.xml"
+    ],
+    [
+      "chat-ms",
+      "Threat labs",
+      "Microsoft Threat Intelligence \u00b7 G1ftCh4t",
+      "https://www.microsoft.com/en-us/security/blog/",
+      "https://www.microsoft.com/en-us/security/blog/topic/threat-intelligence/feed/"
+    ],
+    [
+      "chat-sans",
+      "News",
+      "SANS ISC \u00b7 G1ftCh4t",
+      "https://isc.sans.edu/",
+      "https://isc.sans.edu/rssfeed_full.xml"
+    ],
+    [
+      "chat-bbc",
+      "News",
+      "BBC World \u00b7 G1ftCh4t",
+      "https://www.bbc.com/news/world",
+      "https://feeds.bbci.co.uk/news/world/rss.xml"
+    ],
+    [
+      "chat-guardian",
+      "News",
+      "Guardian World \u00b7 G1ftCh4t",
+      "https://www.theguardian.com/world",
+      "https://www.theguardian.com/world/rss"
+    ],
+    [
+      "cert-eu",
+      "Government",
+      "CERT-EU",
+      "https://cert.europa.eu/publications/security-advisories/",
+      "https://cert.europa.eu/publications/security-advisories-rss"
+    ],
+    [
+      "cisa-ics",
+      "Government",
+      "CISA ICS Advisories",
+      "https://www.cisa.gov/news-events/ics-advisories",
+      "https://www.cisa.gov/cybersecurity-advisories/ics-advisories.xml"
+    ],
+    [
+      "cert-cc",
+      "Government",
+      "CERT/CC Vulnerability Notes",
+      "https://kb.cert.org/vuls/",
+      "https://kb.cert.org/vuls/atomfeed"
+    ],
+    [
+      "msrc",
+      "Advisories",
+      "Microsoft Security Response Center",
+      "https://msrc.microsoft.com/update-guide",
+      "https://api.msrc.microsoft.com/update-guide/rss"
+    ],
+    [
+      "ubuntu",
+      "Advisories",
+      "Ubuntu Security Notices",
+      "https://ubuntu.com/security/notices",
+      "https://ubuntu.com/security/notices/rss.xml"
+    ],
+    [
+      "siemens",
+      "Advisories",
+      "Siemens ProductCERT",
+      "https://www.siemens.com/cert",
+      "https://cert-portal.siemens.com/productcert/rss/advisories.atom"
+    ],
+    [
+      "ripe-labs",
+      "Routing and DNS",
+      "RIPE Labs",
+      "https://labs.ripe.net/",
+      "https://labs.ripe.net/rss/"
+    ],
+    [
+      "cloudflare",
+      "Routing and DNS",
+      "Cloudflare Blog",
+      "https://blog.cloudflare.com/",
+      "https://blog.cloudflare.com/rss/"
+    ],
+    [
+      "isc-dns",
+      "Routing and DNS",
+      "Internet Systems Consortium",
+      "https://www.isc.org/blogs/",
+      "https://www.isc.org/blogs/index.xml"
+    ],
+    [
+      "ripe-rpki-as26077",
+      "Routing and DNS",
+      "RIPE RPKI \u00b7 AS26077",
+      "https://stat.ripe.net/AS26077",
+      null
+    ],
+    [
+      "ripe-as26077",
+      "Routing and DNS",
+      "RIPE RIS \u00b7 AS26077",
+      "https://stat.ripe.net/AS26077",
+      null
+    ]
+  ],
+  "ORIGINS": {
+    "ciscopsirt": "cisco",
+    "talos": "cisco",
+    "ciscocve": "cisco",
+    "chat-ms": "microsoft",
+    "msrc": "microsoft",
+    "chat-sans": "sans",
+    "chat-grey": "greynoise",
+    "ghsa": "github",
+    "ghlab": "github",
+    "chat-osv": "google",
+    "google": "google",
+    "projectzero": "google",
+    "cisa-ics": "cisa",
+    "kev": "cisa",
+    "nokiacve": "nokia",
+    "nokiapsirt": "nokia"
+  },
+  "COUNTRIES": {
+    "US": [
+      "united states",
+      "u.s."
+    ],
+    "GB": [
+      "united kingdom",
+      "britain",
+      "u.k."
+    ],
+    "CN": [
+      "china",
+      "chinese"
+    ],
+    "RU": [
+      "russia",
+      "russian"
+    ],
+    "UA": [
+      "ukraine",
+      "ukrainian"
+    ],
+    "IR": [
+      "iran",
+      "iranian"
+    ],
+    "IL": [
+      "israel",
+      "israeli"
+    ],
+    "TW": [
+      "taiwan"
+    ],
+    "KP": [
+      "north korea",
+      "dprk"
+    ],
+    "KR": [
+      "south korea"
+    ],
+    "JP": [
+      "japan"
+    ],
+    "AU": [
+      "australia"
+    ],
+    "CA": [
+      "canada"
+    ],
+    "DE": [
+      "germany"
+    ],
+    "FR": [
+      "france"
+    ],
+    "PL": [
+      "poland"
+    ],
+    "IN": [
+      "india"
+    ],
+    "BR": [
+      "brazil"
+    ],
+    "BY": [
+      "belarus"
+    ],
+    "CH": [
+      "switzerland"
+    ],
+    "IT": [
+      "italy"
+    ],
+    "NL": [
+      "netherlands"
+    ]
+  }
+}

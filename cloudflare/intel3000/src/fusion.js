@@ -8,7 +8,7 @@ import { reportPdf } from './fusion-pdf.js';
 const prefix = '/api/fusion/v1/';
 const readerCookie = '__Secure-fusion_reader';
 const readerSessionSeconds = 14 * 86400;
-const windows = {'10m': 600, '1h': 3600, '6h': 21600, '24h': 86400, '7d': 604800};
+const windows = {recent: 604800, '10m': 600, '1h': 3600, '6h': 21600, '24h': 86400, '7d': 604800};
 const severity = {any: 0, unknown: 0, low: 1, moderate: 2, medium: 2, high: 3, critical: 4};
 const {PRESETS, WIDGETS, ADDITIONAL, CHAT_ALIASES, ORIGINS, COUNTRIES} = catalog;
 const cvePattern = /^CVE-[0-9]{4}-[0-9]{4,19}$/;
@@ -109,10 +109,13 @@ function preset(id, name, keywords) {
 function publicFeed(value) {
   const url = new URL(value);
   const host = url.hostname.toLowerCase().replace(/\.$/, '');
+  const g1ftHost = /(?:^|\.)(?:g1ftb0x\.com|g1ft\.chatgpt\.site)$/.test(host);
+  const feedPath = /(?:^|\/)(?:feeds?|rss|atom)(?:\/|$)|\.(?:rss|atom|xml)$/i.test(url.pathname);
+  const fusionPath = /(?:^|\/)(?:intel-fusion|fusion)(?:\/|\.html|$)/i.test(url.pathname);
   if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hash ||
       !/^(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]+$/.test(host) ||
       /(?:^|\.)(?:localhost|local|internal|home|onion|lan|test|invalid|example)$/.test(host) ||
-      /(?:^|\.)(?:g1ftb0x\.com|workers\.dev|chatgpt\.site)$/.test(host) ||
+      (g1ftHost ? !feedPath || fusionPath : /(?:^|\.)(?:workers\.dev|chatgpt\.site)$/.test(host)) ||
       [...url.searchParams.keys()].some(key => /(?:^|[_-])(?:key|token|secret|password|auth|sig|signature|apikey)(?:$|[_-])/i.test(key))) {
     throw new Error('Use a public HTTPS publisher feed URL without credentials.');
   }
@@ -398,8 +401,15 @@ export class FusionStore extends DurableObject {
     const changes = this.sql.exec(`SELECT history.kind, history.body FROM history JOIN (
       SELECT MAX(id) AS id FROM history WHERE recorded > ? GROUP BY report_id
     ) changes ON changes.id = history.id ORDER BY recorded DESC, history.id DESC LIMIT 30001`, since).toArray();
+    const viewConfig = config.id === 'overview'
+      ? {...config, custom_feeds: this.sources().filter(item => item.kind === 'custom').map(item => ({url: item.url}))}
+      : config;
     const records = changes.slice(0, 30000).map(row => ({...JSON.parse(row.body), change: row.kind})).filter(record =>
-      matches(record, config) && (record.change !== 'new' || !record.published_at || record.published_at > since));
+      matches(record, viewConfig) && (window === 'recent' || record.change !== 'new' || !record.published_at || record.published_at > since));
+    if (window === 'recent') {
+      const order = item => item.updated_at || item.published_at || item.collected_at;
+      records.sort((a, b) => order(b).localeCompare(order(a)));
+    }
     const unique = deduplicate(records);
     const incidents = correlate(unique);
     const trend = {}, regions = {};
@@ -447,7 +457,7 @@ export class FusionStore extends DurableObject {
     }
     if (method === 'GET' && ['intelligence', 'deltas', 'report.pdf'].includes(route)) {
       const window = url.searchParams.get('window') || '24h';
-      if (!Object.hasOwn(windows, window)) return error('Unsupported delta window.');
+      if (!Object.hasOwn(windows, window) || route === 'deltas' && window === 'recent') return error('Unsupported report window.');
       const id = url.searchParams.get('dashboard') || 'overview';
       const config = dashboards.find(item => item.id === id);
       if (!config) return error('Dashboard unavailable', 404);

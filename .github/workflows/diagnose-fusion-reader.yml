@@ -1,0 +1,30 @@
+name: Check active Fusion credential bindings
+on:
+  push:
+    branches: [diagnostics/fusion-reader-2026-12-07]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Cloudflare production binding names
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          root = "https://api.cloudflare.com/client/v4/accounts/" + os.environ["CLOUDFLARE_ACCOUNT_ID"] + "/workers/scripts/g1ft-intel3000/"
+          def get(path):
+              request = urllib.request.Request(root + path, headers={"Authorization": "Bearer " + os.environ["CLOUDFLARE_API_TOKEN"]})
+              with urllib.request.urlopen(request, timeout=15) as response:
+                  return json.load(response)["result"]
+          names = ("FUSION_EDITOR_TOKEN", "FUSION_READ_TOKEN")
+          deployment = get("deployments")["deployments"][0]
+          for active in deployment["versions"]:
+              details = get("versions/" + active["version_id"])
+              known = {binding["name"]: binding["type"] for binding in details["resources"]["bindings"] if binding.get("name") in names}
+              print("Active version", details["id"], "traffic", active["percentage"])
+              for name in names:
+                  print(name, known.get(name, "missing"))
+          PY

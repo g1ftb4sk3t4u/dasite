@@ -95,6 +95,7 @@ jobs:
           set -euo pipefail
           intel=https://g1ftb0x.com/intel3000
           stamp="release-${GITHUB_SHA}"
+          echo 'Check Fusion page and access rejection'
           curl --fail --location --retry 4 --retry-all-errors --silent --show-error \
             "$intel/intel-fusion.html?check=$stamp" > /tmp/intel-fusion.html
           grep -q 'INTEL FUSION | Intel Terminal 3000' /tmp/intel-fusion.html
@@ -108,19 +109,22 @@ jobs:
             --header "Authorization: Bearer $FUSION_SMOKE_TOKEN" --header 'X-Fusion-Session: 1' \
             --request POST "$intel/api/fusion/v1/session")
           test "$session" = 403
-          curl --fail --silent --show-error --header "Authorization: Bearer $FUSION_SMOKE_TOKEN" \
+          echo 'Check authenticated dashboards and PDF'
+          curl --fail --retry 4 --retry-all-errors --silent --show-error --header "Authorization: Bearer $FUSION_SMOKE_TOKEN" \
             "$intel/api/fusion/v1/dashboards?check=$stamp" > /tmp/fusion-dashboards.json
           python3 -c 'import json; d=json.load(open("/tmp/fusion-dashboards.json")); assert len(d["dashboards"]) >= 13 and d["can_edit"] is False'
-          curl --fail --silent --show-error --header "Authorization: Bearer $FUSION_SMOKE_TOKEN" \
+          curl --fail --retry 4 --retry-all-errors --silent --show-error --header "Authorization: Bearer $FUSION_SMOKE_TOKEN" \
             "$intel/api/fusion/v1/report.pdf?window=24h&check=$stamp" > /tmp/intel-fusion.pdf
           test "$(head -c 5 /tmp/intel-fusion.pdf)" = '%PDF-'
           grep -q 'Recent collection (7 days)' /tmp/intel-fusion.html
           for window in recent 24h; do
-            curl --fail --silent --show-error --header "Authorization: Bearer $FUSION_SMOKE_TOKEN" \
+            echo "Check authenticated Fusion report window $window"
+            curl --fail --retry 4 --retry-all-errors --silent --show-error --header "Authorization: Bearer $FUSION_SMOKE_TOKEN" \
               "$intel/api/fusion/v1/intelligence?dashboard=overview&window=$window" > "/tmp/fusion-window-$window.json"
           done
           python3 -c 'import json; v=[json.load(open("/tmp/fusion-window-"+name+".json")) for name in ("recent","24h")]; assert [item["window"] for item in v] == ["recent","24h"]; print("Fusion overview coverage", [(item["window"],item["unique_reports"]) for item in v])'
-          curl --fail --silent --show-error https://g1ftch4t.g1ft.chatgpt.site/ > /tmp/g1ftch4t.html
+          echo 'Check G1ftCh4t'
+          curl --fail --retry 4 --retry-all-errors --silent --show-error https://g1ftch4t.g1ft.chatgpt.site/ > /tmp/g1ftch4t.html
           grep -q "G1ftCh4t" /tmp/g1ftch4t.html
 
       - name: Verify scheduled Fusion collection
@@ -128,7 +132,7 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in $(seq 1 45); do
-            if curl --fail --silent --show-error --header "Authorization: Bearer $FUSION_SMOKE_TOKEN" \
+            if curl --fail --retry 4 --retry-all-errors --silent --show-error --header "Authorization: Bearer $FUSION_SMOKE_TOKEN" \
               'https://g1ftb0x.com/intel3000/api/fusion/v1/source-health' > /tmp/fusion-source-health.json \
               && python3 -c 'import json; d=json.load(open("/tmp/fusion-source-health.json")); assert any(s["status"]=="healthy" and s.get("last_success") for s in d["sources"])'; then
               python3 -c 'import collections,json; d=json.load(open("/tmp/fusion-source-health.json")); print(collections.Counter(s["status"] for s in d["sources"]))'

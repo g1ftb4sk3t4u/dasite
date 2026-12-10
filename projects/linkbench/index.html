@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Interactive router and microwave backhaul reference for NOC operations and turn-ups.">
+<title>Linkbench | Fleet Reference</title>
+<link rel="stylesheet" href="/projects/linkbench/style.css">
+<script defer src="/projects/linkbench/data.js"></script>
+<script defer src="/projects/linkbench/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#workspace">Skip to reference</a>
+<header class="top">
+ <a class="brand" href="#device=ccr2004" aria-label="Linkbench home"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Link<span>bench</span><small>FLEET REFERENCE</small></span></a>
+ <nav class="topnav" aria-label="Workspace"><button data-view="device">Device guide</button><button data-view="compare">Compare terms</button><button data-view="tools">Field calculators</button></nav>
+ <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Search all devices and terms" aria-label="Search all devices and terms" autocomplete="off"><kbd aria-hidden="true">/</kbd></label>
+</header>
+<div class="layout">
+ <aside class="sidebar">
+  <div class="rail-label"><h2>Fleet</h2><span id="fleet-count"></span></div>
+  <nav id="fleet" aria-label="Fleet devices"></nav>
+  <div class="rail-footer"><span class="rail-icon" aria-hidden="true">◈</span><span><strong>NOC reference</strong><small>Turn-ups and troubleshooting</small></span></div>
+ </aside>
+ <main id="workspace" tabindex="-1"></main>
+</div>
+</body>
+</html>

@@ -1,0 +1,20 @@
+/* After Hours BBS — shell only. Individual labs and article pages keep their own identities. */
+body.after-hours-shell{--bg:#090e1d;--panel:#101a2b;--panel2:#1d2340;--text:#f3f5fa;--muted:#a7b5cb;--cyan:#78e5e5;--phosphor:#78e5e5;--amber:#ffc481;--line:#394a67;background:radial-gradient(ellipse at 95% 8%,#342046 0%,transparent 45%),radial-gradient(ellipse at 10% 5%,#142d4b 0%,transparent 38%),#090e1d;font-family:system-ui,Segoe UI,sans-serif;color:var(--text)}
+body.after-hours-shell .site-nav{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#0b1325e8;border-bottom:1px solid #293a54;padding:6px max(16px,4vw);text-align:left;backdrop-filter:blur(8px)}
+body.after-hours-shell .site-nav .shell-brand{display:inline-flex;gap:10px;align-items:center;color:#f3f5fa;font:800 18px ui-monospace,Consolas,monospace;white-space:nowrap;margin:0}
+body.after-hours-shell .site-nav .shell-brand img{width:54px;height:54px;object-fit:contain}
+body.after-hours-shell .site-nav .shell-brand span span{color:#78e5e5}
+body.after-hours-shell .shell-nav-links{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end}
+body.after-hours-shell .site-nav .shell-nav-links a{padding:7px 10px;margin:0;border:1px solid transparent;border-radius:6px;color:#a7b5cb;font:13px system-ui,sans-serif}
+body.after-hours-shell .site-nav .shell-nav-links a:hover,body.after-hours-shell .site-nav .shell-nav-links a.active{background:#1b2940;border-color:#394a67;color:#78e5e5;text-shadow:none}
+body.after-hours-shell .labs-hero{padding:clamp(2rem,5vw,4.5rem) 0 2rem}
+body.after-hours-shell .labs-controls{top:0;background:linear-gradient(180deg,#0a1222f5,#0a1222df,transparent)}
+body.after-hours-shell .lab-card,body.after-hours-shell .lab-card.featured{background:linear-gradient(155deg,#172137,#101729);border-color:#374761;border-radius:15px}
+body.after-hours-shell .lab-card h2{color:#f3f5fa}body.after-hours-shell .lab-card p{color:#a7b5cb}body.after-hours-shell .lab-tags span{color:#a7b5cb}body.after-hours-shell .lab-action{color:#78e5e5}
+body.after-hours-shell .blog-header,body.after-hours-shell .blog-post,body.after-hours-shell .blog-post-content,body.after-hours-shell .blog-archive{background:linear-gradient(155deg,#1c2840,#101829);border-color:#394a67;border-radius:15px}
+body.after-hours-shell .blog-post-content h2,body.after-hours-shell .blog-post-content h3,body.after-hours-shell .blog-header h2{color:#ffc481}
+body.after-hours-shell .blog-section-title{background:#1b2940;border-color:#78e5e5}
+body.after-hours-shell footer{background:#0b1325;border-color:#293a54;color:#a7b5cb}
+body.after-hours-shell footer a{color:#78e5e5}
+@media(max-width:850px){body.after-hours-shell .site-nav{align-items:flex-start;flex-direction:column}body.after-hours-shell .shell-nav-links{justify-content:flex-start}}
+@media(max-width:480px){body.after-hours-shell .site-nav .shell-brand img{width:44px;height:44px}body.after-hours-shell .site-nav .shell-nav-links a{padding:6px 7px}}

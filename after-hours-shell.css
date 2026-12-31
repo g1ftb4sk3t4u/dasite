@@ -18,3 +18,16 @@ body.after-hours-shell footer{background:#0b1325;border-color:#293a54;color:#a7b
 body.after-hours-shell footer a{color:#78e5e5}
 @media(max-width:850px){body.after-hours-shell .site-nav{align-items:flex-start;flex-direction:column}body.after-hours-shell .shell-nav-links{justify-content:flex-start}}
 @media(max-width:480px){body.after-hours-shell .site-nav .shell-brand img{width:44px;height:44px}body.after-hours-shell .site-nav .shell-nav-links a{padding:6px 7px}}
+
+/* Same larger mark and occasional signal glitch on the main site shell. */
+body.after-hours-shell .site-nav .shell-brand img{width:100px;height:100px;animation:g1ftLogoSignal 18s linear infinite}
+@keyframes g1ftLogoSignal{
+  0%,92%,96%,100%{transform:translate(0,0) skewX(0);filter:none}
+  92.6%{transform:translate(2px,-1px) skewX(-3deg);filter:drop-shadow(2px 0 #72e5e5) hue-rotate(9deg)}
+  93.2%{transform:translate(-2px,1px) skewX(3deg);filter:drop-shadow(-2px 0 #ffbf70) hue-rotate(-9deg)}
+  94%{transform:translate(1px,0) skewX(-1deg);filter:none}
+  95%{transform:translate(0,0) skewX(0);filter:none}
+}
+@media(max-width:850px){body.after-hours-shell .site-nav .shell-brand img{width:84px;height:84px}}
+@media(max-width:480px){body.after-hours-shell .site-nav .shell-brand img{width:72px;height:72px}}
+@media(prefers-reduced-motion:reduce){body.after-hours-shell .site-nav .shell-brand img{animation:none!important;transform:none!important;filter:none!important}}
